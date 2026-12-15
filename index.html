@@ -224,6 +224,51 @@
       display: flex; align-items: center; justify-content: center;
       active: scale(0.92);
     }
+    /* Canlı Sohbet Kutusu */
+    .chat-box {
+      position: fixed; bottom: 162px; left: 14px; z-index: 16;
+      width: 290px; max-width: calc(100vw - 28px);
+      border-radius: 16px; padding: 10px;
+      display: flex; flex-direction: column; gap: 8px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .chat-box.collapsed .chat-messages,
+    .chat-box.collapsed .chat-form {
+      display: none;
+    }
+    .chat-header {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.78rem; font-weight: 700; color: var(--accent);
+      cursor: pointer; padding: 2px 4px;
+    }
+    .chat-messages {
+      max-height: 145px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 5px;
+      padding-right: 4px;
+      user-select: text; -webkit-user-select: text;
+    }
+    .chat-messages::-webkit-scrollbar { width: 4px; }
+    .chat-messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 99px; }
+    .chat-msg {
+      font-size: 0.78rem; line-height: 1.35;
+      background: rgba(0, 0, 0, 0.28); padding: 5px 8px; border-radius: 10px;
+      word-break: break-word;
+    }
+    .chat-author { font-weight: 700; margin-right: 4px; }
+    .chat-time { font-size: 0.68rem; color: var(--text-muted); float: right; margin-left: 6px; }
+    .chat-form { display: flex; gap: 6px; }
+    .chat-input {
+      flex: 1; padding: 7px 10px; border-radius: 10px;
+      background: rgba(0, 0, 0, 0.42); border: 1px solid var(--glass-border);
+      color: #fff; font-size: 0.8rem; outline: none;
+      user-select: text; -webkit-user-select: text;
+    }
+    .chat-input:focus { border-color: var(--accent); }
+    .chat-send {
+      padding: 7px 11px; border: none; border-radius: 10px;
+      background: linear-gradient(135deg, #00e5ff, #0284c7);
+      color: #041019; font-weight: 700; font-size: 0.78rem; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -286,6 +331,19 @@
   <div class="mobile-controls">
     <button class="touch-btn glass" id="btnEject">W<br>BESLE</button>
     <button class="touch-btn glass" id="btnSplit">SPACE<br>BÖLÜN</button>
+  </div>
+
+  <!-- Canlı Sohbet Kutusu -->
+  <div class="chat-box glass" id="chatBox">
+    <div class="chat-header" id="chatHeader">
+      <span>💬 CANLI SOHBET</span>
+      <span id="chatToggleIcon">−</span>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <form class="chat-form" id="chatForm">
+      <input class="chat-input" id="chatInput" type="text" maxlength="140" placeholder="Arkadaşlarına yaz... (Enter)" autocomplete="off" />
+      <button class="chat-send" type="submit">Gönder</button>
+    </form>
   </div>
 
   <!-- Başlangıç / Ölüm Menüsü -->
@@ -685,7 +743,46 @@
     let lastFpsUpdate = lastFrame;
 
     function render(now) {
-      requestAnimationFrame(render);
+      // Canlı Sohbet Mantığı
+    const chatBox = document.getElementById('chatBox');
+    const chatHeader = document.getElementById('chatHeader');
+    const chatToggleIcon = document.getElementById('chatToggleIcon');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+
+    chatHeader.addEventListener('click', () => {
+      chatBox.classList.toggle('collapsed');
+      chatToggleIcon.textContent = chatBox.classList.contains('collapsed') ? '+' : '−';
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const msg = chatInput.value.trim();
+      if (!msg) return;
+      socket.emit('chatMessage', msg);
+      chatInput.value = '';
+      chatInput.blur();
+    });
+
+    // Sohbet yazarken Space veya W tuşlarının oyunu bölmesini/beslemesini engelle
+    chatInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+    });
+
+    socket.on('chatMessage', (data) => {
+      const div = document.createElement('div');
+      div.className = 'chat-msg';
+      const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(data.color || '') ? data.color : '#00e5ff';
+      div.innerHTML = `<span class="chat-time">${escapeHtml(data.time || '')}</span><span class="chat-author" style="color:${safeColor}">${escapeHtml(data.name)}</span><span>${escapeHtml(data.text)}</span>`;
+      chatMessages.appendChild(div);
+      while (chatMessages.children.length > 40) {
+        chatMessages.removeChild(chatMessages.firstChild);
+      }
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    requestAnimationFrame(render);
 
       frameCount++;
       if (now - lastFpsUpdate >= 500) {
@@ -829,6 +926,45 @@
 
       ctx.restore();
     }
+
+    // Canlı Sohbet Mantığı
+    const chatBox = document.getElementById('chatBox');
+    const chatHeader = document.getElementById('chatHeader');
+    const chatToggleIcon = document.getElementById('chatToggleIcon');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+
+    chatHeader.addEventListener('click', () => {
+      chatBox.classList.toggle('collapsed');
+      chatToggleIcon.textContent = chatBox.classList.contains('collapsed') ? '+' : '−';
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const msg = chatInput.value.trim();
+      if (!msg) return;
+      socket.emit('chatMessage', msg);
+      chatInput.value = '';
+      chatInput.blur();
+    });
+
+    // Sohbet yazarken Space veya W tuşlarının oyunu bölmesini/beslemesini engelle
+    chatInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+    });
+
+    socket.on('chatMessage', (data) => {
+      const div = document.createElement('div');
+      div.className = 'chat-msg';
+      const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(data.color || '') ? data.color : '#00e5ff';
+      div.innerHTML = `<span class="chat-time">${escapeHtml(data.time || '')}</span><span class="chat-author" style="color:${safeColor}">${escapeHtml(data.name)}</span><span>${escapeHtml(data.text)}</span>`;
+      chatMessages.appendChild(div);
+      while (chatMessages.children.length > 40) {
+        chatMessages.removeChild(chatMessages.firstChild);
+      }
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
 
     requestAnimationFrame(render);
   </script>
