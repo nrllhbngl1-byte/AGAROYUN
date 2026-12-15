@@ -736,6 +736,34 @@ io.on('connection', (socket) => {
     if (player) ejectMass(currentRoom, player);
   });
 
+  socket.on('chatMessage', (rawText) => {
+    const player = currentRoom?.players.get(socket.id);
+    if (!player) return;
+
+    const text = String(rawText || '').trim().replace(/\s+/g, ' ').slice(0, 140);
+    if (!text) return;
+
+    const now = Date.now();
+    if (player.lastChatAt && now - player.lastChatAt < 700) return;
+    player.lastChatAt = now;
+
+    const senderName = player.name || 'İsimsiz Hücre';
+    const payload = {
+      id: socket.id,
+      name: senderName,
+      color: player.color || '#00e5ff',
+      team: player.team || null,
+      text,
+      time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+    };
+
+    for (const [pid, p] of currentRoom.players.entries()) {
+      if (!p.isBot) {
+        io.to(pid).emit('chatMessage', payload);
+      }
+    }
+  });
+
   socket.on('pingCheck', (ts) => {
     socket.emit('pongCheck', ts);
   });
