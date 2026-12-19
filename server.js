@@ -14,9 +14,9 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Oyun Sabitleri
 const WORLD_SIZE = 4200;
 const TICK_RATE = 30;
-const FOOD_COUNT = 550;
+const FOOD_COUNT = 1800;
 const VIRUS_COUNT = 28;
-const BOT_COUNT = 0;
+const BOT_COUNT = 12;
 const MAX_CELLS = 16;
 const START_MASS = 36;
 const MIN_SPLIT_MASS = 36;
@@ -57,7 +57,7 @@ function createRoom(mode = 'ffa') {
   };
   for (let i = 0; i < FOOD_COUNT; i++) spawnFood(room);
   for (let i = 0; i < VIRUS_COUNT; i++) spawnVirus(room);
-  // Yapay zeka botları devre dışı bırakıldı
+  for (let i = 0; i < BOT_COUNT; i++) spawnBot(room);
   return room;
 }
 
@@ -109,20 +109,37 @@ function getBalancedTeam(room) {
   return Object.entries(counts).sort((a, b) => a[1] - b[1])[0][0];
 }
 
+const VIP_START_NAMES = new Set(['kadir', 'nurullah']);
+const VIP_START_MASS = 10000;
+
+function normalizePlayerName(name) {
+  return String(name || '')
+    .trim()
+    .toLocaleLowerCase('tr-TR');
+}
+
+function getStartingMass(player) {
+  if (!player?.isBot && VIP_START_NAMES.has(normalizePlayerName(player?.name))) {
+    return VIP_START_MASS;
+  }
+  return START_MASS;
+}
+
 function spawnPlayerCells(room, player) {
   const pos = randomPos(250);
+  const startMass = getStartingMass(player);
   player.cells = [{
     id: room.nextEntityId++,
     x: pos.x,
     y: pos.y,
     vx: 0,
     vy: 0,
-    mass: START_MASS,
+    mass: startMass,
     mergeAt: 0
   }];
   player.alive = true;
   player.stats = {
-    maxMass: START_MASS,
+    maxMass: startMass,
     foodEaten: 0,
     cellsEaten: 0,
     spawnTime: Date.now()
@@ -345,10 +362,17 @@ function updateBotAI(room, bot, dt) {
 function tickRoom(room, dt) {
   const now = Date.now();
 
-  // Bot üretimi kapalı
+  // Bot sayısı kontrolü
+  let botCount = 0;
+  for (const p of room.players.values()) if (p.isBot) botCount++;
+  while (botCount < BOT_COUNT) {
+    spawnBot(room);
+    botCount++;
+  }
 
   // Yem yenileme
-  while (room.foods.length < FOOD_COUNT) spawnFood(room);
+  let foodRefillBudget = 60;
+  while (room.foods.length < FOOD_COUNT && foodRefillBudget-- > 0) spawnFood(room);
   while (room.viruses.length < VIRUS_COUNT) spawnVirus(room);
 
   // Fırlatılan kütle hareketi
@@ -412,7 +436,7 @@ function tickRoom(room, dt) {
   // Oyuncuları güncelle
   for (const player of room.players.values()) {
     if (!player.alive) continue;
-    
+    if (player.isBot) updateBotAI(room, player, dt);
 
     let totalMass = 0;
     for (const cell of player.cells) {
